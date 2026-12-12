@@ -60,6 +60,10 @@ type Receipt struct {
 	Mode             string `json:"mode"`
 	ObserveOverride  bool   `json:"observe_override"`
 	OtelTraceID      string `json:"otel_trace_id"`
+
+	// Version 3 only (see v3.go); empty on a v1 or v2 receipt.
+	PQAlgorithm string `json:"pq_algorithm"`
+	PQSignature string `json:"pq_signature"`
 }
 
 // intentPayload is the exact set of fields the signature covers. Field

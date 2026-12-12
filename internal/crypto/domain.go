@@ -10,6 +10,7 @@ package crypto
 import (
 	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"fmt"
 )
@@ -25,6 +26,10 @@ const (
 	// or the reverse, so a receipt can't be passed off as the other version
 	// to dodge the fields only v2 signs.
 	ReceiptTagV2 = "ARCHYTAN_LITE_RECEIPT_V2:"
+
+	// ReceiptTagV3 scopes both signatures of a version 3 receipt (Archytan
+	// Lite 2.11), the Ed25519 one and the ML-DSA-87 one.
+	ReceiptTagV3 = "ARCHYTAN_LITE_RECEIPT_V3:"
 )
 
 // TaggedMessage builds tag||payload.
@@ -55,4 +60,29 @@ func Sign(signer crypto.Signer, tag string, payload []byte) ([]byte, error) {
 // and the correct payload.
 func Verify(pub ed25519.PublicKey, tag string, payload []byte, sig []byte) bool {
 	return ed25519.Verify(pub, TaggedMessage(tag, payload), sig)
+}
+
+// SignMLDSA produces a domain-tagged ML-DSA-87 signature: pure ML-DSA over
+// tag||payload with the empty context string, as Archytan Lite signs a
+// version 3 receipt. The MCP gate only verifies; tests use this to mint.
+func SignMLDSA(signer crypto.Signer, tag string, payload []byte) ([]byte, error) {
+	sig, err := signer.Sign(rand.Reader, TaggedMessage(tag, payload), &mldsa.Options{})
+	if err != nil {
+		return nil, fmt.Errorf("ML-DSA sign %s payload: %w", tag, err)
+	}
+	if len(sig) != mldsa.MLDSA87SignatureSize {
+		return nil, fmt.Errorf("ML-DSA sign %s payload: signer returned a %d-byte signature, want %d (is this key ML-DSA-87?)",
+			tag, len(sig), mldsa.MLDSA87SignatureSize)
+	}
+	return sig, nil
+}
+
+// VerifyMLDSA checks a domain-tagged ML-DSA-87 signature, pure ML-DSA with
+// the empty context string. A key of any other parameter set, or a
+// signature of the wrong length, never verifies.
+func VerifyMLDSA(pub *mldsa.PublicKey, tag string, payload []byte, sig []byte) bool {
+	if pub == nil || pub.Parameters() != mldsa.MLDSA87() || len(sig) != mldsa.MLDSA87SignatureSize {
+		return false
+	}
+	return mldsa.Verify(pub, TaggedMessage(tag, payload), sig, nil) == nil
 }

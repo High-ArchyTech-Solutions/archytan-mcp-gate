@@ -118,6 +118,7 @@ and a project's `.mcp.json`:
 | `ARCHYTAN_MCP_GATE_URL` | Base URL of the Archytan Lite gate service. Plain `http` is accepted only to loopback, because every request carries the agent's credential. |
 | `ARCHYTAN_MCP_GATE_CALLER_TOKEN_PATH` | File holding the agent's caller token. |
 | `ARCHYTAN_MCP_GATE_PUBLIC_KEY_HEX` | The service's Ed25519 receipt-signing public key, in hex. Receipts signed by any other key are refused. |
+| `ARCHYTAN_MCP_GATE_PQ_PUBLIC_KEY_PATH` | Optional. A PEM file with the service's ML-DSA-87 public key, as its `keygen -public-of` prints it. Needed only when the service mints version 3 receipts (Archytan Lite 2.11 with `ARCHYTAN_LITE_RECEIPT_VERSION=3`), which carry an ML-DSA signature beside the Ed25519 one; both must verify. Without it, version 3 receipts are refused. |
 | `ARCHYTAN_MCP_GATE_HOLD_WAIT_SECONDS` | Optional. How long to wait for a person to answer an action the policy holds for approval, in whole seconds up to 3600. Default 0: don't wait, refuse at once. See [Actions held for a person's approval](#actions-held-for-a-persons-approval). |
 
 The tool server can be named in `mcp-gate.json` instead of after `--`,

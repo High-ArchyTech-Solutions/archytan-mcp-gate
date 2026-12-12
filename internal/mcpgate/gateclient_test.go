@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,9 @@ type fakeLite struct {
 	lastRedeem     map[string]string
 	emptyCapToken  bool
 	redeemDecision string
+	// v3 makes the fake mint version 3 receipts, signed with testKey and
+	// this ML-DSA-87 key.
+	v3 *mldsa.PrivateKey
 }
 
 func (f *fakeLite) handler(t *testing.T) http.Handler {
@@ -57,6 +61,13 @@ func (f *fakeLite) handler(t *testing.T) http.Handler {
 				resID = f.mintResource
 			}
 			rc, err := receipt.Mint(testKey, "urn:test", "trace", f.decision, req.Action, req.Resource["type"], resID, req.Actor["uid"], "billing_agent", req.Idem)
+			if f.v3 != nil {
+				rc, err = receipt.MintV3(testKey, f.v3, receipt.V2Fields{
+					OperatorURN: "urn:test", TraceID: "trc_0011223344556677", Decision: f.decision, Action: req.Action,
+					ResourceType: req.Resource["type"], ResourceID: resID, ActorUID: req.Actor["uid"], ActorRole: "billing_agent",
+					CallerID: "agent", Mode: receipt.ModeEnforce, PolicySHA256: strings.Repeat("ab", 32), IdempotencyKey: req.Idem,
+				})
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

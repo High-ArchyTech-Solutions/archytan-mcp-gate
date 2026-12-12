@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -46,7 +47,11 @@ type GateClient struct {
 	BaseURL   string
 	Token     string
 	PublicKey ed25519.PublicKey
-	HTTP      *http.Client
+	// PQPublicKey is the gate's ML-DSA-87 key, for version 3 receipts
+	// (Archytan Lite 2.11 with ARCHYTAN_LITE_RECEIPT_VERSION=3). Without it
+	// a v3 receipt is refused rather than checked by half.
+	PQPublicKey *mldsa.PublicKey
+	HTTP        *http.Client
 	// HoldWait is the longest Authorize waits for a person to answer an
 	// action Archytan Lite holds for approval. Zero, the default, doesn't
 	// wait: a held action is refused at once, naming the hold.
@@ -231,7 +236,7 @@ func (c *GateClient) Authorize(ctx context.Context, action, actorUID, resourceTy
 	if resp.Receipt.Decision != receipt.DecisionAllow {
 		return Grant{}, errors.New("the gate's receipt does not say ALLOW")
 	}
-	if err := receipt.VerifyFor(resp.Receipt, c.PublicKey, idem); err != nil {
+	if err := receipt.VerifyForPQ(resp.Receipt, c.PublicKey, c.PQPublicKey, idem); err != nil {
 		return Grant{}, fmt.Errorf("the gate's receipt failed verification: %w", err)
 	}
 	r := resp.Receipt

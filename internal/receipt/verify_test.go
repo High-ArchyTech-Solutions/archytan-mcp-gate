@@ -6,8 +6,11 @@ package receipt
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -21,6 +24,38 @@ import (
 // deterministic, so the same inputs always produce the same signature and
 // the vector file is reproducible byte for byte.
 var vectorKeySeed = bytes.Repeat([]byte{0x42}, ed25519.SeedSize)
+
+// vectorPQSeed is the ML-DSA-87 seed of the v3 vectors' second key. The
+// vectors are signed with ML-DSA's deterministic variant, so the file is
+// the same on every run; a verifier can't tell the variants apart.
+var vectorPQSeed = bytes.Repeat([]byte{0x33}, mldsa.PrivateKeySize)
+
+type intentVectorV3 struct {
+	Name             string `json:"name"`
+	ReceiptID        string `json:"receipt_id"`
+	OperatorURN      string `json:"operator_urn"`
+	TraceID          string `json:"trace_id"`
+	CreatedAt        string `json:"created_at"`
+	Action           string `json:"action"`
+	ResourceType     string `json:"resource_type"`
+	ResourceID       string `json:"resource_id"`
+	ResourceTenantID string `json:"resource_tenant_id"`
+	ActorUID         string `json:"actor_uid"`
+	ActorRole        string `json:"actor_role"`
+	CallerID         string `json:"caller_id"`
+	Decision         string `json:"decision"`
+	Mode             string `json:"mode"`
+	ObserveOverride  bool   `json:"observe_override"`
+	PolicySHA256     string `json:"policy_sha256"`
+	CallersSHA256    string `json:"callers_sha256"`
+	IdempotencyKey   string `json:"idempotency_key"`
+	OtelTraceID      string `json:"otel_trace_id"`
+	PQAlgorithm      string `json:"pq_algorithm"`
+	CanonicalJSON    string `json:"canonical_json"`
+	IntentHash       string `json:"intent_hash"`
+	Signature        string `json:"signature"`
+	PQSignature      string `json:"pq_signature"`
+}
 
 type intentVector struct {
 	Name           string `json:"name"`
@@ -70,6 +105,11 @@ type vectorFile struct {
 	Vectors      []intentVector   `json:"vectors"`
 	ReceiptTagV2 string           `json:"receipt_tag_v2"`
 	VectorsV2    []intentVectorV2 `json:"vectors_v2"`
+	// Version 3: the v2 inputs with pq_algorithm, each signed by the
+	// Ed25519 key above and by the ML-DSA-87 key in pq_public_key_pem.
+	ReceiptTagV3   string           `json:"receipt_tag_v3"`
+	PQPublicKeyPEM string           `json:"pq_public_key_pem"`
+	VectorsV3      []intentVectorV3 `json:"vectors_v3"`
 }
 
 const (
@@ -207,6 +247,71 @@ func buildVectorFile(t *testing.T) []byte {
 			t.Fatalf("%s: the vector does not verify as a Receipt: %v", v.Name, err)
 		}
 		vf.VectorsV2 = append(vf.VectorsV2, v)
+	}
+
+	pq, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), vectorPQSeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pqDER, err := x509.MarshalPKIXPublicKey(pq.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vf.ReceiptTagV3 = acrypto.ReceiptTagV3
+	vf.PQPublicKeyPEM = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pqDER}))
+	for _, in := range vectorInputsV2() {
+		v := intentVectorV3{
+			Name: in.Name, ReceiptID: in.ReceiptID, OperatorURN: in.OperatorURN, TraceID: in.TraceID, CreatedAt: in.CreatedAt,
+			Action: in.Action, ResourceType: in.ResourceType, ResourceID: in.ResourceID, ResourceTenantID: in.ResourceTenantID,
+			ActorUID: in.ActorUID, ActorRole: in.ActorRole, CallerID: in.CallerID, Decision: in.Decision, Mode: in.Mode,
+			ObserveOverride: in.ObserveOverride, PolicySHA256: in.PolicySHA256, CallersSHA256: in.CallersSHA256,
+			IdempotencyKey: in.IdempotencyKey, OtelTraceID: in.OtelTraceID, PQAlgorithm: PQAlgorithmMLDSA87,
+		}
+		p := intentPayloadV3{
+			ReceiptVersion: Version3, ReceiptID: v.ReceiptID, OperatorURN: v.OperatorURN, TraceID: v.TraceID,
+			CreatedAt: v.CreatedAt, Action: v.Action, ResourceType: v.ResourceType, ResourceID: v.ResourceID,
+			ResourceTenantID: v.ResourceTenantID, ActorUID: v.ActorUID, ActorRole: v.ActorRole, CallerID: v.CallerID,
+			Decision: v.Decision, Mode: v.Mode, ObserveOverride: v.ObserveOverride, PolicySHA256: v.PolicySHA256,
+			CallersSHA256: v.CallersSHA256, IdempotencyKey: v.IdempotencyKey, OtelTraceID: v.OtelTraceID,
+			PQAlgorithm: v.PQAlgorithm,
+		}
+		canonical, err := json.Marshal(p)
+		if err != nil {
+			t.Fatalf("%s: marshal: %v", v.Name, err)
+		}
+		sum, err := p.hash()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig, err := acrypto.Sign(priv, acrypto.ReceiptTagV3, sum)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pqSig, err := pq.SignDeterministic(acrypto.TaggedMessage(acrypto.ReceiptTagV3, sum), &mldsa.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.CanonicalJSON = string(canonical)
+		v.IntentHash = hex.EncodeToString(sum)
+		v.Signature = hex.EncodeToString(sig)
+		v.PQSignature = hex.EncodeToString(pqSig)
+
+		created, err := time.Parse(time.RFC3339Nano, v.CreatedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := Receipt{
+			Version: Version3, ReceiptID: v.ReceiptID, OperatorURN: v.OperatorURN, TraceID: v.TraceID, CreatedAt: created,
+			Action: v.Action, ResourceType: v.ResourceType, ResourceID: v.ResourceID, ResourceTenantID: v.ResourceTenantID,
+			ActorUID: v.ActorUID, ActorRole: v.ActorRole, CallerID: v.CallerID, Decision: v.Decision, Mode: v.Mode,
+			ObserveOverride: v.ObserveOverride, PolicySHA256: v.PolicySHA256, CallersSHA256: v.CallersSHA256,
+			OtelTraceID: v.OtelTraceID, PQAlgorithm: v.PQAlgorithm, IntentHash: v.IntentHash, Signature: v.Signature,
+			PQSignature: v.PQSignature,
+		}
+		if err := VerifyForPQ(r, pub, pq.PublicKey(), v.IdempotencyKey); err != nil {
+			t.Fatalf("%s: the v3 vector does not verify as a Receipt: %v", v.Name, err)
+		}
+		vf.VectorsV3 = append(vf.VectorsV3, v)
 	}
 	out, err := json.MarshalIndent(vf, "", "  ")
 	if err != nil {

@@ -72,10 +72,10 @@ const (
 // collect what the approval made.
 func (c *GateClient) authorizeHeld(ctx context.Context, q authorizeRequest, idem string, resp authorizeResponse) (Grant, error) {
 	h := resp.Receipt
-	if resp.Decision != receipt.DecisionHold || h.Decision != receipt.DecisionHold || h.Version != receipt.Version2 {
+	if resp.Decision != receipt.DecisionHold || h.Decision != receipt.DecisionHold || h.Version < receipt.Version2 {
 		return Grant{}, errors.New("the gate did not allow this action")
 	}
-	if err := receipt.VerifyFor(h, c.PublicKey, idem); err != nil {
+	if err := receipt.VerifyForPQ(h, c.PublicKey, c.PQPublicKey, idem); err != nil {
 		return Grant{}, fmt.Errorf("the gate's hold receipt failed verification: %w", err)
 	}
 	if !q.describes(h) {
@@ -182,10 +182,10 @@ func (c *GateClient) verifyResolution(resp authorizeResponse, q authorizeRequest
 		return Grant{}, errors.New("the response is not an ALLOW that carries the hold receipt")
 	}
 	h, r := *resp.HoldReceipt, resp.Receipt
-	if h.Decision != receipt.DecisionHold || h.Version != receipt.Version2 {
+	if h.Decision != receipt.DecisionHold || h.Version < receipt.Version2 {
 		return Grant{}, errors.New("the hold receipt is not a version 2 HOLD")
 	}
-	if err := receipt.VerifyFor(h, c.PublicKey, idem); err != nil {
+	if err := receipt.VerifyForPQ(h, c.PublicKey, c.PQPublicKey, idem); err != nil {
 		return Grant{}, fmt.Errorf("the hold receipt failed verification: %w", err)
 	}
 	if !q.describes(h) {
@@ -194,10 +194,10 @@ func (c *GateClient) verifyResolution(resp authorizeResponse, q authorizeRequest
 	if h.ReceiptID != holdID {
 		return Grant{}, errors.New("the hold receipt is for a different hold")
 	}
-	if r.Decision != receipt.DecisionAllow || r.Version != receipt.Version2 {
+	if r.Decision != receipt.DecisionAllow || r.Version < receipt.Version2 {
 		return Grant{}, errors.New("the resolution receipt is not a version 2 ALLOW")
 	}
-	if err := receipt.VerifyFor(r, c.PublicKey, "hold:"+h.ReceiptID); err != nil {
+	if err := receipt.VerifyForPQ(r, c.PublicKey, c.PQPublicKey, "hold:"+h.ReceiptID); err != nil {
 		return Grant{}, fmt.Errorf("the resolution receipt failed verification: %w", err)
 	}
 	if r.Action != h.Action || r.ResourceType != h.ResourceType || r.ResourceID != h.ResourceID || r.ResourceTenantID != h.ResourceTenantID {

@@ -20,6 +20,8 @@
 //	ARCHYTAN_MCP_GATE_URL                 base URL of archytan-lite (https unless loopback)
 //	ARCHYTAN_MCP_GATE_CALLER_TOKEN_PATH   file holding this agent's caller token (from callergen)
 //	ARCHYTAN_MCP_GATE_PUBLIC_KEY_HEX      the gate's receipt-signing public key
+//	ARCHYTAN_MCP_GATE_PQ_PUBLIC_KEY_PATH  optional: a PEM file with the gate's ML-DSA-87
+//	                                      public key, needed when it mints version 3 receipts
 //
 // Optional:
 //
@@ -180,11 +182,16 @@ func gateClientFromEnv() (*mcpgate.GateClient, error) {
 	if err != nil {
 		return nil, err
 	}
+	pq, err := mcpgate.LoadPQPublicKey(os.Getenv(mcpgate.PQPublicKeyEnv))
+	if err != nil {
+		return nil, err
+	}
 	return &mcpgate.GateClient{
-		BaseURL:   url,
-		Token:     token,
-		PublicKey: ed25519.PublicKey(pub),
-		HTTP:      &http.Client{Timeout: mcpgate.RequestTimeout},
-		HoldWait:  holdWait,
+		BaseURL:     url,
+		Token:       token,
+		PublicKey:   ed25519.PublicKey(pub),
+		PQPublicKey: pq,
+		HTTP:        &http.Client{Timeout: mcpgate.RequestTimeout},
+		HoldWait:    holdWait,
 	}, nil
 }

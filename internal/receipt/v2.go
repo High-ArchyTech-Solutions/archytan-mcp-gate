@@ -283,6 +283,9 @@ func (r Receipt) MarshalJSON() ([]byte, error) {
 			ChainHash: r.ChainHash, CreatedAt: r.CreatedAt,
 		})
 	}
+	if r.version() == Version3 {
+		return r.marshalV3()
+	}
 	return json.Marshal(receiptJSONV2{
 		ReceiptVersion: r.Version, ReceiptID: r.ReceiptID, OperatorURN: r.OperatorURN, TraceID: r.TraceID,
 		CreatedAt: formatCreatedAt(r.CreatedAt), Action: r.Action, ResourceType: r.ResourceType,
@@ -298,7 +301,9 @@ func (r Receipt) MarshalJSON() ([]byte, error) {
 func (r *Receipt) UnmarshalJSON(b []byte) error {
 	var w struct {
 		receiptJSONV2
-		Timestamp *time.Time `json:"timestamp"`
+		PQAlgorithm string     `json:"pq_algorithm"`
+		PQSignature string     `json:"pq_signature"`
+		Timestamp   *time.Time `json:"timestamp"`
 	}
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
@@ -310,6 +315,7 @@ func (r *Receipt) UnmarshalJSON(b []byte) error {
 		Seq: w.Seq, ChainHash: w.ChainHash, CallerID: w.CallerID, ResourceTenantID: w.ResourceTenantID,
 		PolicySHA256: w.PolicySHA256, CallersSHA256: w.CallersSHA256, Mode: w.Mode,
 		ObserveOverride: w.ObserveOverride, OtelTraceID: w.OtelTraceID,
+		PQAlgorithm: w.PQAlgorithm, PQSignature: w.PQSignature,
 	}
 	switch {
 	case w.CreatedAt != "":

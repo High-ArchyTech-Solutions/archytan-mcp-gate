@@ -174,6 +174,8 @@ func TestManifest_StartsTheGate(t *testing.T) {
 		"ARCHYTAN_MCP_GATE_URL":               "${user_config.gate_url}",
 		"ARCHYTAN_MCP_GATE_CALLER_TOKEN_PATH": "${user_config.caller_token_path}",
 		"ARCHYTAN_MCP_GATE_PUBLIC_KEY_HEX":    "${user_config.public_key_hex}",
+		// Optional: only a gate minting version 3 receipts needs it.
+		"ARCHYTAN_MCP_GATE_PQ_PUBLIC_KEY_PATH": "${user_config.pq_public_key_path}",
 	}
 	if len(mc.Env) != len(wantEnv) {
 		t.Fatalf("env %v", mc.Env)
@@ -184,17 +186,20 @@ func TestManifest_StartsTheGate(t *testing.T) {
 		}
 	}
 	// Every ${user_config.X} the command uses is asked for and required,
-	// and nothing is asked for that the command doesn't use.
+	// except the ML-DSA key, which only a gate minting version 3 receipts
+	// needs, and nothing is asked for that the command doesn't use.
+	optional := map[string]bool{"pq_public_key_path": true}
 	used := map[string]bool{}
 	ref := regexp.MustCompile(`\$\{user_config\.([a-z_]+)\}`)
-	for _, s := range append(append(append([]string{}, mc.Args...), win.Args...), mc.Env["ARCHYTAN_MCP_GATE_URL"], mc.Env["ARCHYTAN_MCP_GATE_CALLER_TOKEN_PATH"], mc.Env["ARCHYTAN_MCP_GATE_PUBLIC_KEY_HEX"]) {
+	for _, s := range append(append(append([]string{}, mc.Args...), win.Args...), mc.Env["ARCHYTAN_MCP_GATE_URL"], mc.Env["ARCHYTAN_MCP_GATE_CALLER_TOKEN_PATH"], mc.Env["ARCHYTAN_MCP_GATE_PUBLIC_KEY_HEX"], mc.Env["ARCHYTAN_MCP_GATE_PQ_PUBLIC_KEY_PATH"]) {
 		for _, m := range ref.FindAllStringSubmatch(s, -1) {
 			used[m[1]] = true
 		}
 	}
 	for key := range used {
-		if uc, ok := m.UserConfig[key]; !ok || !uc.Required {
-			t.Errorf("the command uses user_config.%s, which isn't a required setting", key)
+		uc, ok := m.UserConfig[key]
+		if !ok || uc.Required == optional[key] {
+			t.Errorf("the command uses user_config.%s, which is asked for wrongly (required %v)", key, uc.Required)
 		}
 	}
 	for key := range m.UserConfig {
@@ -202,7 +207,7 @@ func TestManifest_StartsTheGate(t *testing.T) {
 			t.Errorf("user_config.%s is asked for but never used", key)
 		}
 	}
-	for _, key := range []string{"config_path", "caller_token_path"} {
+	for _, key := range []string{"config_path", "caller_token_path", "pq_public_key_path"} {
 		if m.UserConfig[key].Type != "file" {
 			t.Errorf("user_config.%s should be a file picker", key)
 		}
