@@ -20,8 +20,8 @@ import (
 // with the Ed25519 key alone or under another ML-DSA key.
 func TestVerifyForPQ_LitesV3Vectors(t *testing.T) {
 	var file struct {
-		PublicKeyHex string `json:"public_key_hex"`
-		PQKeyPEM     string `json:"pq_public_key_pem"`
+		PublicKeyHex string            `json:"public_key_hex"`
+		PQKeyPEM     string            `json:"pq_public_key_pem"`
 		Vectors      []json.RawMessage `json:"vectors_v3"`
 	}
 	data, err := os.ReadFile(filepath.Join("testdata", "intent_vectors.json"))

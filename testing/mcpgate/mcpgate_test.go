@@ -124,6 +124,14 @@ func setupWith(t *testing.T, role, policy, gateConfig string) *env {
 // approverRole when that isn't empty; her token is e.approverToken.
 func setupWithApprover(t *testing.T, role, approverRole, policy, gateConfig string) *env {
 	t.Helper()
+	return setupFull(t, role, approverRole, policy, gateConfig, nil)
+}
+
+// setupFull is setupWithApprover with a prepare step, which runs in the
+// test's directory once the Ed25519 key exists and returns any further
+// configuration for the service.
+func setupFull(t *testing.T, role, approverRole, policy, gateConfig string, prepare func(dir string) liteExtra) *env {
+	t.Helper()
 	if skipReason != "" {
 		// CI sets this, so the tests can't pass by not running.
 		if os.Getenv("ARCHYTAN_MCP_GATE_E2E_REQUIRED") == "1" {
@@ -155,7 +163,11 @@ func setupWithApprover(t *testing.T, role, approverRole, policy, gateConfig stri
 
 	addr := freeAddr(t)
 	e.liteURL = "http://" + addr
-	e.lite = startLite(t, e.dir, addr)
+	var extra liteExtra
+	if prepare != nil {
+		extra = prepare(e.dir)
+	}
+	e.lite = startLite(t, e.dir, addr, extra)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		if resp, err := http.Get(e.liteURL + "/v1/healthz"); err == nil {

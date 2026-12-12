@@ -105,15 +105,25 @@ func generateKey(t *testing.T, dir string) string {
 	return string(hex)
 }
 
+// liteExtra is more configuration for the service: files maps a setting to
+// a file in the test's directory, plain holds NAME=value settings as is.
+type liteExtra struct {
+	files map[string]string
+	plain []string
+}
+
 // startLite starts the service on addr (host:port) with its files in dir:
 // key.pem, callers.json and policy.json, and the database it creates.
-func startLite(t *testing.T, dir, addr string) liteService {
+func startLite(t *testing.T, dir, addr string, extra liteExtra) liteService {
 	t.Helper()
 	env := map[string]string{
 		"ARCHYTAN_LITE_CALLERS_PATH":     "callers.json",
 		"ARCHYTAN_LITE_DB_PATH":          "archytan.db",
 		"ARCHYTAN_LITE_SIGNING_KEY_PATH": "key.pem",
 		"ARCHYTAN_LITE_POLICY_PATH":      "policy.json",
+	}
+	for k, v := range extra.files {
+		env[k] = v
 	}
 	if lite.bin != "" {
 		cmd := exec.Command(lite.bin)
@@ -125,6 +135,7 @@ func startLite(t *testing.T, dir, addr string) liteService {
 			"ARCHYTAN_LITE_INSTANCE_URN=urn:archytan-lite:instance:mcpgate-e2e",
 			"ARCHYTAN_LITE_ADDR="+addr,
 			"ARCHYTAN_LITE_CAPABILITIES=on")
+		cmd.Env = append(cmd.Env, extra.plain...)
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -138,6 +149,9 @@ func startLite(t *testing.T, dir, addr string) liteService {
 	args = append(args, "-p", addr+":8421", "--mount", "type=bind,source="+dir+",target=/cfg")
 	for k, v := range env {
 		args = append(args, "-e", k+"=/cfg/"+v)
+	}
+	for _, kv := range extra.plain {
+		args = append(args, "-e", kv)
 	}
 	args = append(args,
 		"-e", "ARCHYTAN_LITE_INSTANCE_URN=urn:archytan-lite:instance:mcpgate-e2e",
