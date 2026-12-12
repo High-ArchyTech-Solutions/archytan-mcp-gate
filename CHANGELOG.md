@@ -5,6 +5,28 @@ published on
 [archytan-lite-community](https://github.com/High-ArchyTech-Solutions/archytan-lite-community/releases).
 This repository holds the same code from 2.6.0 on.
 
+## 2.10.0 (2026-12-12)
+
+- Supports version 3 receipts from Archytan Lite 2.11, which a service
+  mints when it's started with `ARCHYTAN_LITE_RECEIPT_VERSION=3` and an
+  ML-DSA-87 key (FIPS 204). Each one is signed twice, by the service's
+  Ed25519 key and by its ML-DSA-87 key. Before, the MCP gate refused them
+  as an unknown receipt version.
+- New `ARCHYTAN_MCP_GATE_PQ_PUBLIC_KEY_PATH`: a PEM file with the service's
+  ML-DSA-87 public key, as the service's `keygen -public-of` prints it. The
+  bundle has it as an optional setting. With it, both signatures must
+  verify on an ALLOW receipt, a HOLD receipt and a hold's resolution.
+  Without it, a version 3 receipt is refused and the call doesn't run: the
+  MCP gate never accepts one on its Ed25519 signature alone. Version 1 and
+  2 receipts are checked as before, and one that carries ML-DSA fields is
+  refused, since its signature doesn't cover them.
+- The end-to-end tests run a real version 3 service when
+  `ARCHYTAN_LITE_RECEIPT_V3=1`: a call runs once with the right key, and is
+  refused with no key or with another service's ML-DSA key.
+- Built with Go 1.27.5, which fixes security issues in `encoding/json`,
+  `mime` and `net/http`. Go 1.27 is also the first release with
+  `crypto/mldsa`, so 1.27.5 is the module's minimum.
+
 ## 2.9.0 (2026-11-24)
 
 - Supports the human hold in Archytan Lite 2.9.0, where a policy holds an
