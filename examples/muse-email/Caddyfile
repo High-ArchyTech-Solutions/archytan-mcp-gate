@@ -1,0 +1,9 @@
+# Caddy gets and renews the TLS certificate for this name by itself.
+# Replace it with the name you point at this server.
+mcp.example.com {
+	reverse_proxy 127.0.0.1:8480 {
+		# Pass server-sent events through at once, keepalives included,
+		# so a call waiting on your approval isn't cut off.
+		flush_interval -1
+	}
+}

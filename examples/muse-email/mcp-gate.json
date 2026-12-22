@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "agent_uid": "muse-archie",
+  "server": { "command": "npx", "args": ["-y", "@gongrzhe/server-gmail-autoauth-mcp"] },
+  "tools": {
+    "search_emails": { "action": "email.read",   "resource_type": "mailbox_query", "resource_id_arg": "query" },
+    "read_email":    { "action": "email.read",   "resource_type": "message",       "resource_id_arg": "messageId" },
+    "draft_email":   { "action": "email.draft",  "resource_type": "draft",         "resource_id_arg": "subject" },
+    "send_email":    { "action": "email.send",   "resource_type": "outgoing",      "resource_id_arg": "subject" },
+    "modify_email":  { "action": "email.modify", "resource_type": "message",       "resource_id_arg": "messageId" },
+    "delete_email":  { "action": "email.delete", "resource_type": "message",       "resource_id_arg": "messageId" }
+  }
+}

@@ -5,6 +5,18 @@ published on
 [archytan-lite-community](https://github.com/High-ArchyTech-Solutions/archytan-lite-community/releases).
 This repository holds the same code from 2.6.0 on.
 
+## Unreleased
+
+- New `archytan-mcp-gate-http`: serves the MCP gate over MCP's Streamable
+  HTTP transport with OAuth 2.1 sign-in (dynamic client registration, PKCE,
+  rotating refresh tokens) for agents that reach tools only over the
+  network, such as a hosted assistant's custom connectors. Each session runs
+  its own `archytan-mcp-gate`, which still makes every decision. Messages
+  that could be read two ways are refused before they are routed.
+- New example, `examples/muse-email`: a hosted agent's Gmail with reads
+  allowed and every draft, send, label change and delete held for the
+  owner's approval.
+
 ## 2.10.0 (2026-12-12)
 
 - Supports version 3 receipts from Archytan Lite 2.11, which a service

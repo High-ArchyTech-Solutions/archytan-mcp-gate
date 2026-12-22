@@ -251,6 +251,46 @@ since calls run in the order the agent issued them.
 Each attempt uses a fresh idempotency key, so asking again after a refusal
 opens a new hold; an approval is used only by the call that opened its hold.
 
+## Serve it over HTTPS, for a hosted agent
+
+Some agents reach tools only over the network: a hosted assistant's custom
+connectors run in its provider's cloud and can't start a program on your
+machine. `archytan-mcp-gate-http` serves the MCP gate to them over MCP's
+Streamable HTTP transport, with OAuth sign-in:
+
+```sh
+archytan-mcp-gate-http --public-url https://mcp.example.com \
+  --passphrase-file /etc/archytan/owner.passphrase \
+  -- archytan-mcp-gate --config /etc/archytan/mcp-gate.json
+```
+
+It is a transport, not a second gate. Each MCP session starts its own
+`archytan-mcp-gate` with the arguments after `--` and this process's
+environment, and every message goes through that process exactly as it
+would from a local host, so authorization, receipts, capabilities and holds
+all happen there. What the front adds:
+
+- **Only its owner can connect a client.** A client registers itself, sends
+  you to the front's sign-in page, and gets a bearer token once you type
+  the passphrase (OAuth 2.1 with PKCE). The agent's Archytan Lite credential
+  stays in the gate's environment and never reaches the client. Five wrong
+  passphrases lock sign-in for 15 minutes, and a refresh token used twice
+  signs that client out.
+- **A session belongs to the sign-in that opened it**, and each has its own
+  gate and tool server process. `--max-sessions` caps them; idle ones end.
+- **It refuses what the gate would refuse before routing it**: a message
+  whose keys repeat or differ only in case, invalid text, a batch, or a
+  browser `Origin` you haven't allowed.
+- **A call that waits on a hold stays open.** Answers stream as server-sent
+  events with keepalives, and a client that stops waiting has its call
+  cancelled in the gate, as a local host's would be.
+
+It serves plain HTTP only on a loopback address, for a TLS proxy such as
+Caddy on the same machine; give `--tls-cert` and `--tls-key` to serve TLS
+itself. Sign-ins are kept in memory, so a restart signs clients out.
+[examples/muse-email](examples/muse-email) puts a hosted agent's Gmail
+behind it, with reads allowed and every write held for your approval.
+
 ## What it does on the wire
 
 - **Tools the policy doesn't cover are hidden and refused.** `tools/list`

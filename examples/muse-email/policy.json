@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "actions": [
+    { "action": "email.read",   "allowed_roles": ["muse_agent"] },
+    { "action": "email.draft",  "allowed_roles": ["muse_agent"],
+      "hold": { "approver_roles": ["owner"], "ttl_seconds": 600 } },
+    { "action": "email.send",   "allowed_roles": ["muse_agent"],
+      "hold": { "approver_roles": ["owner"], "ttl_seconds": 600 } },
+    { "action": "email.modify", "allowed_roles": ["muse_agent"],
+      "hold": { "approver_roles": ["owner"], "ttl_seconds": 600 } },
+    { "action": "email.delete", "allowed_roles": ["muse_agent"],
+      "hold": { "approver_roles": ["owner"], "ttl_seconds": 600 } }
+  ]
+}

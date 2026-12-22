@@ -224,3 +224,16 @@ func checkUnambiguous(line []byte) error {
 	}
 	return nil
 }
+
+// CheckMessage reports whether one JSON-RPC message, already known to be
+// valid JSON, can be read only one way: valid UTF-8, no unpaired surrogate
+// escape, and no object at any depth whose keys repeat or differ only in
+// case. archytan-mcp-gate-http checks each message with it before routing
+// by the message's id, so it never routes by a reading the gate would
+// refuse.
+func CheckMessage(raw []byte) error {
+	if err := checkText(raw); err != nil {
+		return err
+	}
+	return checkKeysEverywhere(raw, "message")
+}
